@@ -41,8 +41,8 @@ type TextSource interface {
 	// Undo the last insert, erase, or replace, or a group of operations.
 	// It returns all the cursor positions after undo.
 	Undo() ([]CursorPos, bool)
-	// Redo the last insert, erase, or replace, or a group of operations.
-	// It returns all the cursor positions after undo.
+	// Redo the last undone insert, erase, or replace, or a group of operations.
+	// It returns the cursor position each of them leaves behind, which is never a selection.
 	Redo() ([]CursorPos, bool)
 
 	// Group operations such as insert, earase or replace in a batch.
