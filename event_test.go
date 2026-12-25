@@ -327,3 +327,30 @@ func TestOnDeleteBackward_Indentation(t *testing.T) {
 		})
 	}
 }
+
+// TestRedoOfDeletionSelectsNothing: the selection that was deleted is gone
+// after a redo, so the text that took its place must not be selected: the
+// next key would replace it.
+func TestRedoOfDeletionSelectsNothing(t *testing.T) {
+	editor := &Editor{}
+	editor.WithOptions(WithTextSize(unit.Sp(14)))
+	editor.SetText("abcdefgh")
+	editor.text.Layout(layout.Context{Constraints: layout.Exact(image.Pt(1200, 800))}, text.NewShaper())
+	editor.SetCaret(1, 3)
+	if editor.Delete(-1) == 0 {
+		t.Fatal("nothing deleted")
+	}
+	if _, ok := editor.undo(); !ok {
+		t.Fatal("undo failed")
+	}
+	if got := editor.SelectedText(); editor.Text() != "abcdefgh" || got != "bc" {
+		t.Fatalf("after undo: text %q, selected %q; want the deleted text back and selected", editor.Text(), got)
+	}
+	if _, ok := editor.redo(); !ok {
+		t.Fatal("redo failed")
+	}
+	start, end := editor.Selection()
+	if editor.Text() != "adefgh" || start != 1 || end != 1 {
+		t.Fatalf("after redo: text %q, selection %d-%d; want %q and the caret at 1", editor.Text(), start, end, "adefgh")
+	}
+}

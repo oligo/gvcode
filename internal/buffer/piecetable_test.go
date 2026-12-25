@@ -436,3 +436,49 @@ func TestMarkerOnErase(t *testing.T) {
 		})
 	}
 }
+
+// TestUndoRedoCursor: undo gives back the cursor as it was before the
+// operation, and redo the one it leaves behind: after what was inserted, or
+// where what was erased began, and never a selection in the text that is left.
+func TestUndoRedoCursor(t *testing.T) {
+	cases := []struct {
+		desc       string
+		ops        [][3]any // start, end, text
+		undo, redo CursorPos
+	}{
+		{"erase", [][3]any{{1, 3, ""}}, CursorPos{1, 3}, CursorPos{1, 1}},
+		{"erase backwards", [][3]any{{3, 1, ""}}, CursorPos{3, 1}, CursorPos{1, 1}},
+		{"erase to the end", [][3]any{{5, 8, ""}}, CursorPos{5, 8}, CursorPos{5, 5}},
+		{"insert in a piece", [][3]any{{2, 2, "XY"}}, CursorPos{2, 2}, CursorPos{4, 4}},
+		{"insert at the start", [][3]any{{0, 0, "X"}}, CursorPos{0, 0}, CursorPos{1, 1}},
+		{"insert at the end", [][3]any{{8, 8, "XY"}}, CursorPos{8, 8}, CursorPos{10, 10}},
+		{"typing merged into one insert", [][3]any{{2, 2, "x"}, {3, 3, "y"}, {4, 4, "z"}}, CursorPos{2, 2}, CursorPos{5, 5}},
+		{"replace", [][3]any{{1, 3, "XYZ"}}, CursorPos{1, 3}, CursorPos{4, 4}},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.desc, func(t *testing.T) {
+			pt := NewPieceTable([]byte("abcdefgh"))
+			for _, op := range tc.ops {
+				pt.Replace(op[0].(int), op[1].(int), op[2].(string))
+			}
+			changed := readTableContent(pt)
+
+			cursors, ok := pt.Undo()
+			if !ok || len(cursors) == 0 || cursors[len(cursors)-1] != tc.undo {
+				t.Errorf("undo: cursors %v, %v; want the last to be %v", cursors, ok, tc.undo)
+			}
+			if got := readTableContent(pt); got != "abcdefgh" {
+				t.Fatalf("undo: content %q", got)
+			}
+
+			cursors, ok = pt.Redo()
+			if !ok || len(cursors) == 0 || cursors[len(cursors)-1] != tc.redo {
+				t.Errorf("redo: cursors %v, %v; want the last to be %v", cursors, ok, tc.redo)
+			}
+			if got := readTableContent(pt); got != changed {
+				t.Fatalf("redo: content %q, want %q", got, changed)
+			}
+		})
+	}
+}

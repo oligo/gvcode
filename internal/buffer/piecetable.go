@@ -333,7 +333,12 @@ func (pt *PieceTable) insertInMiddle(runeIndex int, text string, oldPiece *piece
 // undoRedo restores operation saved in src to dest. If there is a valid batchId, the src stack
 // is searched for continuous batched operations to restore one by one.
 // It returns all cursor postion(start and end rune offset) after restoration for all the operation.
-func (pt *PieceTable) undoRedo(src *pieceRangeStack, dest *pieceRangeStack) ([]CursorPos, bool) {
+//
+// A range keeps the cursor as it was before its operation, which is where an undo puts it back.
+// A redo does the operation again, so the cursor goes where the operation left it: behind the
+// text it inserted, or where the text it erased began. What was selected before is not there
+// anymore, so it is never a selection.
+func (pt *PieceTable) undoRedo(src *pieceRangeStack, dest *pieceRangeStack, redo bool) ([]CursorPos, bool) {
 	if src.depth() <= 0 {
 		return nil, false
 	}
@@ -351,7 +356,13 @@ func (pt *PieceTable) undoRedo(src *pieceRangeStack, dest *pieceRangeStack) ([]C
 		pt.seqBytes += newBytes - lastBytes
 		pt.changed = true
 		pt.pieces.invalidateCache()
-		return rng.cursor
+		if !redo {
+			return rng.cursor
+		}
+		// The runes added are those the operation inserted: a range holds whole pieces,
+		// but what an operation leaves untouched of them is on both sides.
+		at := min(rng.cursor.Start, rng.cursor.End) + max(newRuneLen-lastRuneLen, 0)
+		return CursorPos{Start: at, End: at}
 	}
 
 	cursors := make([]CursorPos, 0)
@@ -541,7 +552,7 @@ func (pt *PieceTable) Undo() ([]CursorPos, bool) {
 	defer pt.mu.Unlock()
 
 	defer pt.inspect()
-	return pt.undoRedo(pt.undoStack, pt.redoStack)
+	return pt.undoRedo(pt.undoStack, pt.redoStack, false)
 }
 
 func (pt *PieceTable) Redo() ([]CursorPos, bool) {
@@ -549,7 +560,7 @@ func (pt *PieceTable) Redo() ([]CursorPos, bool) {
 	defer pt.mu.Unlock()
 
 	defer pt.inspect()
-	return pt.undoRedo(pt.redoStack, pt.undoStack)
+	return pt.undoRedo(pt.redoStack, pt.undoStack, true)
 }
 
 // Group operations such as insert, earase or replace in a batch.
